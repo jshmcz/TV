@@ -34,6 +34,7 @@ import androidx.media3.extractor.mkv.MatroskaExtractor;
 import androidx.media3.extractor.text.SubtitleParser;
 
 import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.adfilter.AdFilterCallFactory;
 import com.fongmi.android.tv.player.media.ConcatenatingUrl;
 import com.fongmi.android.tv.setting.PreloadSetting;
 import com.github.catvod.net.OkHttp;
@@ -87,7 +88,7 @@ public class ExoMediaSourceFactory implements MediaSource.Factory {
     }
 
     static DataSource.Factory createUpstreamDataSourceFactory(Map<String, String> headers, Auth.Context auth) {
-        return createUpstreamDataSourceFactory(headers, OkHttp.player(auth));
+        return createUpstreamDataSourceFactory(headers, AdFilterCallFactory.wrap(OkHttp.player(auth), headers));
     }
 
     private static DataSource.Factory createUpstreamDataSourceFactory(Map<String, String> headers, Call.Factory calls) {
@@ -115,9 +116,10 @@ public class ExoMediaSourceFactory implements MediaSource.Factory {
     }
 
     public static DataSource.Factory createDataSourceFactoryForMediaItem(MediaItem item, UnaryOperator<Call> track) {
+        Map<String, String> headers = ExoUtil.extractHeaders(item);
         Call.Factory client = OkHttp.player(ExoUtil.extractAuth(item));
         Call.Factory calls = request -> track.apply(client.newCall(request));
-        return createCachedDataSourceFactory(createUpstreamDataSourceFactory(ExoUtil.extractHeaders(item), calls));
+        return createCachedDataSourceFactory(createUpstreamDataSourceFactory(headers, AdFilterCallFactory.wrap(calls, headers)));
     }
 
     public static synchronized Cache getCache() {
