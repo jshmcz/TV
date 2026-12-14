@@ -70,13 +70,12 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Install SDK platform 37 and build-tools 37.0.0
+      - name: Accept SDK licenses on runner
         run: |
-          # ubuntu-latest ships Android SDK; setup-android@v3 is broken on new cmdline-tools (deprecated 'tools' pkg)
-          export SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
-          echo "sdkmanager=$SDKMANAGER"
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" platform-tools
+          echo "licenses accepted (AGP will auto-download platform 37 / build-tools 37.0.0)"
 
       - name: Generate throwaway signing keystore
         run: |
@@ -104,7 +103,8 @@ jobs:
         id: assemble
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleLeanbackDebug --no-daemon --stacktrace
+          ./gradlew :app:assembleLeanbackDebug --no-daemon --stacktrace \
+            -Pandroid.builder.sdkDownload=true
         continue-on-error: true
 
       - name: Result
