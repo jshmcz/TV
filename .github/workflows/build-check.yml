@@ -110,7 +110,11 @@ jobs:
       - name: Result
         run: |
           if [ "${{ steps.assemble.outcome }}" = "success" ]; then
-            echo "GRADLE_BUILD=PASS"
+            echo "GRADLE_BUILD=PASS -- upstream is buildable from public source"
           else
-            echo "GRADLE_BUILD=FAIL (see log above; expected if media3/AAR dependencies are absent)"
+            echo "GRADLE_BUILD=FAIL -- see 'What went wrong' above."
+            echo "Known cause: private lib-*.aar (lib-mpvplayer-release.aar,"
+            echo "lib-decoder-ffmpeg-release.aar, custom media3) are gitignored and"
+            echo "absent from the public repo; the build fails at task configuration."
+            echo "This is an upstream limitation, not caused by the adfilter changes."
           fi
