@@ -63,11 +63,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up JDK 21
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
           cache: gradle
 
       - name: Accept SDK licenses on runner
@@ -84,10 +84,6 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 3650 \
             -dname "CN=CI, OU=CI, O=CI, L=NA, ST=NA, C=US" >/dev/null 2>&1
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          echo "storeFile=$PWD/.ci-keystore.jks" >> local.properties
-          echo "storePassword=android" >> local.properties
-          echo "keyAlias=android" >> local.properties
-          echo "keyPassword=android" >> local.properties
           cat local.properties
 
       - name: Report dependency baseline
@@ -99,22 +95,26 @@ jobs:
           echo "### media3 dependency declarations in gradle files"
           grep -rniE "media3|exoplayer" --include=*.gradle --include=*.toml . || echo "NONE FOUND"
 
-      - name: Assemble leanback debug
+      - name: Assemble release (JDK 17, builder-style)
         id: assemble
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleLeanbackDebug --no-daemon --stacktrace \
-            -Pandroid.builder.sdkDownload=true
+          ./gradlew assembleRelease --no-daemon --stacktrace \
+            -Pandroid.builder.sdkDownload=true \
+            -Pandroid.injected.signing.store.file="$PWD/.ci-keystore.jks" \
+            -Pandroid.injected.signing.store.password=android \
+            -Pandroid.injected.signing.key.alias=android \
+            -Pandroid.injected.signing.key.password=android
         continue-on-error: true
 
       - name: Result
         run: |
           if [ "${{ steps.assemble.outcome }}" = "success" ]; then
-            echo "GRADLE_BUILD=PASS -- upstream is buildable from public source"
+            echo "GRADLE_BUILD=PASS -- assembleRelease succeeded with JDK 17"
+            echo "APKs produced:"
+            find . -name '*release*.apk' -print | head -20
           else
             echo "GRADLE_BUILD=FAIL -- see 'What went wrong' above."
-            echo "Known cause: private lib-*.aar (lib-mpvplayer-release.aar,"
-            echo "lib-decoder-ffmpeg-release.aar, custom media3) are gitignored and"
-            echo "absent from the public repo; the build fails at task configuration."
-            echo "This is an upstream limitation, not caused by the adfilter changes."
+            echo "If the failure still names lib-*.aar, the release variant also"
+            echo "requires the private AARs; next option is a different TVBox base."
           fi
