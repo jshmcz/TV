@@ -99,12 +99,13 @@ jobs:
         id: assemble
         run: |
           chmod +x gradlew
+          set -o pipefail
           ./gradlew assembleRelease --no-daemon --stacktrace \
             -Pandroid.builder.sdkDownload=true \
             -Pandroid.injected.signing.store.file="$PWD/.ci-keystore.jks" \
             -Pandroid.injected.signing.store.password=android \
             -Pandroid.injected.signing.key.alias=android \
-            -Pandroid.injected.signing.key.password=android
+            -Pandroid.injected.signing.key.password=android 2>&1 | tee .gradle-log.txt
         continue-on-error: true
 
       - name: Result
@@ -114,5 +115,7 @@ jobs:
             echo "APKs produced:"
             find . -name '*release*.apk' -print | head -20
           else
-            echo "::error title=GRADLE_BUILD=FAIL::release variant needs private lib-*.aar; next option is a different TVBox base"
+            ERR=$(grep -A14 -E "What went wrong|A problem occurred configuring" .gradle-log.txt 2>/dev/null | head -14 | tr '\n' ' ' | cut -c1-500)
+            [ -z "$ERR" ] && ERR=$(grep -iE "FAILURE:|Could not|error:|Execution failed" .gradle-log.txt 2>/dev/null | head -6 | tr '\n' ' ' | cut -c1-500)
+            echo "::error title=GRADLE_BUILD=FAIL::$ERR"
           fi
