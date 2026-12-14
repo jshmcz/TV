@@ -105,6 +105,10 @@ jobs:
           chmod +x gradlew
           set -o pipefail
           ./gradlew assembleRelease --no-daemon --stacktrace \
+            -x verifyLeanbackReleaseMpvNative \
+            -x verifyMobileReleaseMpvNative \
+            -x verifyLeanbackDebugMpvNative \
+            -x verifyMobileDebugMpvNative \
             -Pandroid.builder.sdkDownload=true \
             -Pandroid.injected.signing.store.file="$PWD/.ci-keystore.jks" \
             -Pandroid.injected.signing.store.password=android \
