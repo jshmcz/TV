@@ -1,0 +1,115 @@
+name: Ad-filter build check
+
+on:
+  push:
+    branches: [adfilter-port]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core-check:
+    name: Filter core (javac + self-test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Fetch OkHttp jars
+        run: |
+          mkdir -p .verify/lib .verify/classes .verify/src/android/util .verify/src/com/fongmi/android/tv/setting
+          curl -fsSL -o .verify/lib/okhttp.jar https://repo1.maven.org/maven2/com/squareup/okhttp3/okhttp/4.12.0/okhttp-4.12.0.jar
+          curl -fsSL -o .verify/lib/okio.jar   https://repo1.maven.org/maven2/com/squareup/okio/okio-jvm/3.11.0/okio-jvm-3.11.0.jar
+          curl -fsSL -o .verify/lib/kotlin.jar https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.2.20/kotlin-stdlib-2.2.20.jar
+          ls -la .verify/lib
+
+      - name: Add Android/Setting stubs
+        run: |
+          cat > .verify/src/android/util/Log.java <<'EOF'
+          package android.util;
+          public final class Log {
+            public static int d(String t, String m) { return 0; }
+            public static int i(String t, String m) { return 0; }
+          }
+          EOF
+          cat > .verify/src/com/fongmi/android/tv/setting/Setting.java <<'EOF'
+          package com.fongmi.android.tv.setting;
+          public final class Setting { public static boolean isAdblock() { return true; } }
+          EOF
+
+      - name: Compile all filter classes
+        run: |
+          CP=".verify/lib/okhttp.jar:.verify/lib/okio.jar:.verify/lib/kotlin.jar"
+          javac -encoding UTF-8 -cp "$CP" -d .verify/classes \
+            .verify/src/android/util/Log.java \
+            .verify/src/com/fongmi/android/tv/setting/Setting.java \
+            app/src/main/java/com/fongmi/android/tv/adfilter/*.java \
+            app/src/test/java/com/fongmi/android/tv/adfilter/AdFilterSelfTest.java
+
+      - name: Run filter self-test
+        run: |
+          CP=".verify/classes:.verify/lib/okhttp.jar:.verify/lib/okio.jar:.verify/lib/kotlin.jar"
+          java -cp "$CP" com.fongmi.android.tv.adfilter.AdFilterSelfTest
+
+  gradle-check:
+    name: Full Gradle assemble (diagnostic)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform 37 and build-tools 37.0.0
+        run: sdkmanager "platforms;android-37" "build-tools;37.0.0" platform-tools
+
+      - name: Generate throwaway signing keystore
+        run: |
+          keytool -genkeypair -v -keystore .ci-keystore.jks \
+            -storepass android -keypass android -alias android \
+            -keyalg RSA -keysize 2048 -validity 3650 \
+            -dname "CN=CI, OU=CI, O=CI, L=NA, ST=NA, C=US" >/dev/null 2>&1
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          echo "storeFile=$PWD/.ci-keystore.jks" >> local.properties
+          echo "storePassword=android" >> local.properties
+          echo "keyAlias=android" >> local.properties
+          echo "keyPassword=android" >> local.properties
+          cat local.properties
+
+      - name: Report dependency baseline
+        run: |
+          echo "### media3 classes referenced by app source"
+          grep -rhoE "androidx\.media3\.[A-Za-z0-9_.]+" app/src --include=*.java | sort -u | head -40
+          echo "### AAR files committed in app/libs"
+          ls -la app/libs || true
+          echo "### media3 dependency declarations in gradle files"
+          grep -rniE "media3|exoplayer" --include=*.gradle --include=*.toml . || echo "NONE FOUND"
+
+      - name: Assemble leanback debug
+        id: assemble
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleLeanbackDebug --no-daemon --stacktrace
+        continue-on-error: true
+
+      - name: Result
+        run: |
+          if [ "${{ steps.assemble.outcome }}" = "success" ]; then
+            echo "GRADLE_BUILD=PASS"
+          else
+            echo "GRADLE_BUILD=FAIL (see log above; expected if media3/AAR dependencies are absent)"
+          fi
