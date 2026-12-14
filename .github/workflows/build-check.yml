@@ -84,6 +84,10 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 3650 \
             -dname "CN=CI, OU=CI, O=CI, L=NA, ST=NA, C=US" >/dev/null 2>&1
           echo "sdk.dir=$ANDROID_HOME" > local.properties
+          echo "storeFile=$PWD/.ci-keystore.jks" >> local.properties
+          echo "storePassword=android" >> local.properties
+          echo "keyAlias=android" >> local.properties
+          echo "keyPassword=android" >> local.properties
           cat local.properties
 
       - name: Report dependency baseline
