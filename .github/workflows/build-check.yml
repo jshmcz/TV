@@ -60,7 +60,6 @@ jobs:
   gradle-check:
     name: Full Gradle assemble (diagnostic)
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
@@ -71,11 +70,13 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install SDK platform 37 and build-tools 37.0.0
-        run: sdkmanager "platforms;android-37" "build-tools;37.0.0" platform-tools
+        run: |
+          # ubuntu-latest ships Android SDK; setup-android@v3 is broken on new cmdline-tools (deprecated 'tools' pkg)
+          export SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' | sort -V | tail -1)
+          echo "sdkmanager=$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" platform-tools
 
       - name: Generate throwaway signing keystore
         run: |
