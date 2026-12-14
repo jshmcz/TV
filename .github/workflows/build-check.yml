@@ -110,11 +110,9 @@ jobs:
       - name: Result
         run: |
           if [ "${{ steps.assemble.outcome }}" = "success" ]; then
-            echo "GRADLE_BUILD=PASS -- assembleRelease succeeded with JDK 17"
+            echo "::notice title=GRADLE_BUILD=PASS::assembleRelease succeeded with JDK 17"
             echo "APKs produced:"
             find . -name '*release*.apk' -print | head -20
           else
-            echo "GRADLE_BUILD=FAIL -- see 'What went wrong' above."
-            echo "If the failure still names lib-*.aar, the release variant also"
-            echo "requires the private AARs; next option is a different TVBox base."
+            echo "::error title=GRADLE_BUILD=FAIL::release variant needs private lib-*.aar; next option is a different TVBox base"
           fi
